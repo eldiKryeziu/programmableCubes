@@ -1,18 +1,9 @@
-"""Fast, dictionary-based re-implementation of the SpOC3 Programmable Cubes move rules.
-
-It follows the official CubeMoveset.py / programmable_cubes_UDP.py logic exactly:
-  * a move (cube c, command m) is legal if removing c keeps the ensemble connected
-    and one of the pivot patterns for that rotation fits the 5x5 neighbourhood;
-  * the first matching pattern (in the official order) decides where the cube lands;
-  * illegal commands are skipped but still count towards L(x).
-"""
 import json
 import os
 from collections import deque
 
 import numpy as np
 
-# ---- move tables copied from the official CubeMoveset.py -----------------------------------
 PAT_OCC = [[7, 8], [6, 11], [15, 16], [12, 17],
            [6, 7], [11, 15], [16, 17], [8, 12],
            [16], [7], [11], [12],
@@ -29,7 +20,6 @@ DIFFS = [[1, 0], [0, 1], [-1, 0], [0, -1],
 
 
 def _plane(axis, j, i):
-    """Map in-plane coordinates (right=j, up=i) to a 3D offset for rotation axis 0=z, 1=x, 2=y."""
     if axis == 0:
         return (j, i, 0)
     if axis == 1:
@@ -37,7 +27,6 @@ def _plane(axis, j, i):
     return (j, 0, i)
 
 
-# GRID[axis][k] = 3D offset of grid cell k (0..23) around the moving cube
 GRID = []
 for ax in range(3):
     cells = []
@@ -47,7 +36,6 @@ for ax in range(3):
                 cells.append(_plane(ax, j, i))
     GRID.append(cells)
 
-# For every command m (0..5): list of (occupied offsets, empty offsets, displacement)
 MOVES = []
 for m in range(6):
     ax, d = m // 2, m % 2
@@ -67,8 +55,6 @@ def add(a, b):
 
 
 def land(occupied, p, m, ignore=None):
-    """Where a cube at p ends up with command m, or None. `occupied` is a set/dict of positions.
-    `ignore` is a position treated as empty (the moving cube's original spot during path search)."""
     for occ, emp, disp in MOVES[m]:
         ok = True
         for o in occ:
@@ -99,7 +85,6 @@ class Ensemble:
         return [at[q] for q in (add(p, n) for n in NEIGH6) if q in at]
 
     def is_removable(self, c):
-        """Same semantics as check_connectivity_of_cubes: removing c keeps the rest connected."""
         p = self.pos[c]
         nb = self.neighbours(p)
         if len(nb) <= 1:
@@ -122,7 +107,6 @@ class Ensemble:
         return False
 
     def try_move(self, c, m):
-        """Apply command (c, m) if legal. Returns True if the ensemble changed."""
         if not self.is_removable(c):
             return False
         p = self.pos[c]
@@ -135,7 +119,6 @@ class Ensemble:
         return True
 
     def apply(self, commands):
-        """commands: iterable of (cube, move). Returns number of legal moves."""
         n = 0
         for c, m in commands:
             n += self.try_move(c, m)
@@ -143,7 +126,6 @@ class Ensemble:
 
 
 class Problem:
-    """Loads one SpOC3 cubes problem from the official repository layout."""
 
     def __init__(self, name, root="."):
         with open(os.path.join(root, "problems", f"{name}.json")) as f:

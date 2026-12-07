@@ -25,7 +25,6 @@ def load_cmds(x):
 
 
 def voxels(ax, cells, colours, lo, shape, alpha=0.6, edge="k"):
-    """cells: list of (position, colour index). Drawn in ONE voxels call so faces are depth-sorted together."""
     from matplotlib.colors import to_rgba
     grid = np.zeros(shape, dtype=bool)
     face = np.zeros(tuple(shape) + (4,))
@@ -90,7 +89,6 @@ def main():
         ax.set_title(title, y=0.95)
         voxels(ax, cells, colours, lo, shape)
         if title == "Your result":
-            # markers drawn on top of the cubes (centre of each cell), never confused with a type colour
             for pts, mk, col in [(wrong, "X", "magenta"), (missing, "o", "cyan")]:
                 if pts:
                     q = np.array(pts) - lo + 0.5
@@ -101,7 +99,7 @@ def main():
         ax.set_proj_type("ortho")
         axes.append(ax)
 
-    def sync(event):  # rotate all three views together
+    def sync(event):
         src = next((ax for ax in axes if ax == event.inaxes), None)
         if src is None:
             return

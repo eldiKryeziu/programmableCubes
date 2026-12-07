@@ -1,13 +1,3 @@
-"""Greedy constructive solver for SpOC3 Programmable Cubes.
-
-Idea: repeatedly take a cube that is not yet on a correct target cell, can be removed without
-disconnecting the ensemble, and has the shortest pivot path to an empty target cell of its type.
-Move it there along that path. Repeat until no such pair exists.
-
-The path search is a reverse BFS from all empty target cells of one type at once, using exact
-predecessors of the official move rules. Each candidate path is then re-checked forwards with the
-moving cube removed from the grid (that is what the official evaluator sees) before it is committed.
-"""
 import argparse
 import sys
 import time
@@ -19,7 +9,6 @@ from cubesim import MOVES, NEIGH6, Problem, add, land
 
 
 def articulation_points(ens):
-    """Iterative Tarjan over the face-adjacency graph. Returns a set of cube ids whose removal disconnects."""
     n = len(ens.pos)
     adj = [ens.neighbours(p) for p in ens.pos]
     disc = [-1] * n
@@ -60,7 +49,6 @@ def articulation_points(ens):
 
 
 def predecessors(at, p):
-    """All (r, m) with land(at, r, m) == p, where r is empty or occupied (a potential mover)."""
     out = []
     for m in range(6):
         for _, _, disp in MOVES[m]:
@@ -71,7 +59,6 @@ def predecessors(at, p):
 
 
 def forward_check(at, start, moves):
-    """Re-run the path with the mover lifted out of the grid. Returns the end position or None."""
     p = start
     for m in moves:
         q = land(at, p, m, ignore=start)
@@ -82,7 +69,6 @@ def forward_check(at, start, moves):
 
 
 def forward_bfs(at, start, accept, max_nodes=50000):
-    """Shortest command list moving the cube at `start` (lifted out of the grid) to a cell where accept(p)."""
     parent = {start: None}
     dq = deque([start])
     while dq and len(parent) < max_nodes:
@@ -103,14 +89,12 @@ def forward_bfs(at, start, accept, max_nodes=50000):
 
 
 def find_move(prob, ens, movable_of_type, empty_targets_of_type, banned, max_nodes):
-    """Reverse BFS from every empty target cell of each type. Returns (cube, moves) for the shortest found."""
     at = ens.at
     best = None
     for t, goals in empty_targets_of_type.items():
         movers = movable_of_type.get(t)
         if not goals or not movers:
             continue
-        # parent[p] = (next position towards goal, move used from p)
         parent = {g: None for g in goals}
         dq = deque(goals)
         nodes = 0
@@ -123,7 +107,6 @@ def find_move(prob, ens, movable_of_type, empty_targets_of_type, banned, max_nod
                 if r in at:
                     c = at[r]
                     if c in movers and (c, p) not in banned:
-                        # rebuild the path r -> ... -> goal
                         moves, q = [m], p
                         while parent[q] is not None:
                             q, mm = parent[q]
@@ -144,9 +127,6 @@ def find_move(prob, ens, movable_of_type, empty_targets_of_type, banned, max_nod
 
 
 def repair_move(prob, ens, ap, empty_targets_of_type, max_nodes, seen_states, tries=30):
-    """When the greedy is stuck: move an already-correct cube into a walled-in empty target cell of its
-    type, if the cell it leaves behind is easier to reach (fewer occupied face neighbours).
-    The freed cell can then be filled by a leftover cube in the normal greedy step."""
     done_of_type = {}
     for c, p in enumerate(ens.pos):
         if prob.target.get(p) == ens.types[c] and c not in ap:
@@ -164,7 +144,6 @@ def repair_move(prob, ens, ap, empty_targets_of_type, max_nodes, seen_states, tr
         for m in moves:
             p = land(ens.at, p, m, ignore=start)
         end = p
-        # walled-in-ness of the goal vs the cell we leave (counted after the move)
         goal_n = len(ens.neighbours(end))
         left_n = len([q for q in ens.neighbours(start) if q != c]) + (1 if _adjacent(start, end) else 0)
         key = hash(frozenset(ens.at) - {start} | {end})
@@ -176,9 +155,6 @@ def repair_move(prob, ens, ap, empty_targets_of_type, max_nodes, seen_states, tr
 
 
 def open_door(prob, ens, ap, empty_targets_of_type, seen_states):
-    """Last resort: an empty target cell nobody can reach. Lift a correct neighbour of it out of
-    the way (park it on the nearest non-target cell) so the cell opens up; the parked cube then
-    goes back through the normal greedy step."""
     goals = sorted((p for g in empty_targets_of_type.values() for p in g),
                    key=lambda p: -len(ens.neighbours(p)))
     for g in goals:
@@ -201,8 +177,6 @@ def open_door(prob, ens, ap, empty_targets_of_type, seen_states):
 
 
 def shake(prob, ens, ap, rng, seen_states):
-    """Stuck with leftover cubes that can reach no goal: move one of them to a random reachable
-    non-target cell. This changes which cubes are articulation points and opens new paths."""
     loose = [c for c, p in enumerate(ens.pos) if prob.target.get(p) != ens.types[c] and c not in ap]
     rng.shuffle(loose)
     for c in loose[:20]:
@@ -221,7 +195,6 @@ def shake(prob, ens, ap, rng, seen_states):
 
 
 def reachable(at, start, max_nodes=5000):
-    """All cells the cube at `start` can reach, with the command list to get there."""
     parent = {start: None}
     dq = deque([start])
     while dq and len(parent) < max_nodes:
@@ -253,7 +226,6 @@ def _second(start, moves, at):
 
 
 def target_depth(prob):
-    """Depth of each target cell: 1 on the outer surface of the target shape, +1 per layer inwards."""
     tgt = prob.target
     depth = {}
     dq = deque()
@@ -279,7 +251,7 @@ def solve(prob, max_nodes=200000, verbose=True, time_limit=None, urgent=3, max_r
     banned = set()
     repairs, shakes, seen_states = 0, 0, set()
     rng = np.random.default_rng(seed)
-    doors = {}  # door cell -> walled-in cell it was opened for; door stays shut to refills until then
+    doors = {}
     best = (prob.correct(ens), 0)
     depth = target_depth(prob)
     max_depth = max(depth.values())
@@ -301,18 +273,15 @@ def solve(prob, max_nodes=200000, verbose=True, time_limit=None, urgent=3, max_r
             if seed is not None:
                 rng.shuffle(g)
         found = None
-        # Evacuate wrong-type cubes that sit on target cells first, before they get walled in.
         squatters = {t: {c for c in cs if ens.pos[c] in prob.target} for t, cs in movable_of_type.items()}
         if any(squatters.values()):
             found = find_move(prob, ens, squatters, empty_targets_of_type, banned, max_nodes)
-        # A squatter with no reachable goal of its type is parked on the nearest non-target cell instead.
         if found is None and any(squatters.values()):
             for cs in squatters.values():
                 for c in sorted(cs):
                     mv = forward_bfs(ens.at, ens.pos[c], lambda q: q not in prob.target)
                     if mv and (found is None or len(mv) < len(found[1])):
                         found = (c, mv)
-        # Optionally fill the target shape from the inside out (deepest reachable cells first).
         if deep_first and found is None:
             for d in range(max_depth, 1, -1):
                 tier = {t: [p for p in g if depth[p] >= d] for t, g in empty_targets_of_type.items()}
@@ -320,7 +289,6 @@ def solve(prob, max_nodes=200000, verbose=True, time_limit=None, urgent=3, max_r
                     found = find_move(prob, ens, movable_of_type, tier, banned, max_nodes)
                     if found is not None:
                         break
-        # Fill cells that are about to be walled in first (many occupied face neighbours).
         if urgent and found is None:
             for u in range(6, urgent - 1, -1):
                 tier = {t: [p for p in g if len(ens.neighbours(p)) >= u] for t, g in empty_targets_of_type.items()}
@@ -357,7 +325,6 @@ def solve(prob, max_nodes=200000, verbose=True, time_limit=None, urgent=3, max_r
             print(f"  correct {prob.correct(ens)}/{prob.n}  moves {len(commands)}  {time.time()-t0:.0f}s", flush=True)
         if time_limit and time.time() - t0 > time_limit:
             break
-    # Repairs and shakes can make things worse for a while: keep the best prefix seen.
     commands = commands[:best[1]]
     ens = prob.ensemble()
     ens.apply(commands)

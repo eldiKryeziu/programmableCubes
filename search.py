@@ -1,8 +1,3 @@
-"""Run the C++ solver on many seeds in parallel; keep the best solution as solutions/<problem>.npy.
-
-python3 search.py ISS --root "$CH" --seeds 200 --urgent 2 3 4
-(Windows: python search.py ISS --root $CH --seeds 200 --urgent 2 3 4)
-"""
 import argparse
 import os
 import shutil
@@ -21,12 +16,10 @@ WINDOWS = os.name == "nt"
 BIN = os.path.join(HERE, "cpp", "cubes.exe" if WINDOWS else "cubes")
 SRC = os.path.join(HERE, "cpp", "cubes.cpp")
 
-# Where MSYS2 puts its compilers if they are not on PATH.
 MSYS2_DIRS = [r"C:\msys64\ucrt64\bin", r"C:\msys64\mingw64\bin", r"C:\msys64\clang64\bin"]
 
 
 def find_compiler():
-    """Return (kind, path) of a C++ compiler: $CXX first, then g++, clang++, MSVC cl, then MSYS2 folders."""
     env = os.environ.get("CXX")
     if env:
         exe = shutil.which(env) or env
@@ -66,10 +59,9 @@ def build(force=False):
     if kind == "msvc":
         attempts = [[cxx, "/nologo", "/O2", "/EHsc", "/std:c++17", SRC, "/Fe:" + BIN, "/Fo:" + os.path.join(HERE, "cpp") + os.sep]]
     else:
-        # -static on Windows so cubes.exe runs without the MinGW DLLs on PATH
         extra = ["-static"] if WINDOWS else []
         base = [cxx, "-O2", "-std=c++17", "-o", BIN, SRC] + extra
-        attempts = [base[:2] + ["-march=native"] + base[2:], base]  # retry without -march=native if it fails
+        attempts = [base[:2] + ["-march=native"] + base[2:], base]
     print(f"building {os.path.relpath(BIN, HERE)} with {cxx}", flush=True)
     for cmd in attempts:
         try:
@@ -82,7 +74,6 @@ def build(force=False):
 
 
 def run_bin(args):
-    """Run the solver binary; stop with a readable message if it crashes or cannot start."""
     r = subprocess.run([BIN] + [str(x) for x in args], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"{os.path.basename(BIN)} failed (exit code {r.returncode}):\n{r.stdout}{r.stderr}")

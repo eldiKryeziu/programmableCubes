@@ -1,10 +1,3 @@
-// SpOC3 Programmable Cubes: fast simulator + greedy solver (C++ port of cubesim.py / greedy.py).
-//
-// Build:  g++ -O2 -march=native -std=c++17 -o cubes cpp/cubes.cpp
-// Input:  a text file written by export_problem.py
-// Usage:  ./cubes solve   <problem.txt> <seed> <urgent> <out.txt> [time_limit_s]
-//         ./cubes simulate <problem.txt> <commands.txt>      (prints correct cubes, legal moves)
-// Output: one "cube move" pair per line.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -20,7 +13,6 @@
 
 using namespace std;
 
-// ---------------------------------------------------------------- move tables (CubeMoveset.py)
 static const vector<vector<int>> PAT_OCC = {{7, 8}, {6, 11}, {15, 16}, {12, 17}, {6, 7}, {11, 15}, {16, 17}, {8, 12},
                                             {16},   {7},     {11},     {12},     {12},   {11},     {16},     {7}};
 static const vector<vector<int>> PAT_EMPTY = {
@@ -38,15 +30,14 @@ static V3 plane(int ax, int j, int i) {
     return {j, 0, i};
 }
 
-// Grid of cells, linear index. Offsets become index deltas.
-static int GX, GY, GZ, OX, OY, OZ;  // size and origin shift
+static int GX, GY, GZ, OX, OY, OZ;
 static inline int IDX(int x, int y, int z) { return ((x + OX) * GY + (y + OY)) * GZ + (z + OZ); }
 static inline int DELTA(V3 v) { return (v.x * GY + v.y) * GZ + v.z; }
 
 struct Opt { vector<int> occ, emp; int disp; };
 static vector<Opt> MOVES[6];
 static int NB6[6];
-static int MARGIN = 3;  // cells with any coordinate within MARGIN of the border are off limits
+static int MARGIN = 3;
 
 static void build_tables() {
     for (int m = 0; m < 6; m++) {
@@ -69,21 +60,20 @@ static void build_tables() {
     for (int i = 0; i < 6; i++) NB6[i] = DELTA(n6[i]);
 }
 
-// ---------------------------------------------------------------- problem + state
 struct Problem {
     int n, ntypes, max_cmds;
     double offset;
-    vector<int> init_pos, init_type;   // cell index per cube
-    vector<int> target_type;           // per cell: -1 not target, else type
-    vector<int> target_cells;          // list of target cells (file order)
-    vector<char> inside;               // cell is far enough from the border
+    vector<int> init_pos, init_type;
+    vector<int> target_type;
+    vector<int> target_cells;
+    vector<char> inside;
 };
 
 static Problem P;
 
 struct State {
-    vector<int> pos;   // cube -> cell
-    vector<int> occ;   // cell -> cube or -1
+    vector<int> pos;
+    vector<int> occ;
     int correct = 0;
     uint64_t h = 0;
 };
@@ -106,7 +96,6 @@ static State init_state() {
 
 static inline bool occupied(const State& s, int q, int ignore) { return q != ignore && s.occ[q] != -1; }
 
-// Where a cube at p lands with move m (cell `ignore` treated as empty), or -1.
 static inline int land(const State& s, int p, int m, int ignore) {
     for (const Opt& o : MOVES[m]) {
         bool ok = true;
@@ -140,7 +129,6 @@ static void move_cube(State& s, int c, int q) {
     s.correct += done_cube(s, c);
 }
 
-// Official connectivity rule: removing cube c keeps the ensemble connected.
 static vector<int> stampv;
 static int stamp_id = 0;
 static bool is_removable(const State& s, int c) {
@@ -179,7 +167,6 @@ static bool try_move(State& s, int c, int m) {
     return true;
 }
 
-// Articulation points (iterative Tarjan) of the face-adjacency graph.
 static vector<char> articulation(const State& s) {
     int n = P.n;
     vector<int> disc(n, -1), low(n, 0), par(n, -1), it(n, 0);
@@ -217,7 +204,6 @@ static vector<char> articulation(const State& s) {
     return ap;
 }
 
-// ---------------------------------------------------------------- search
 static vector<int> par_cell, par_move, vis;
 static int vis_id = 0;
 
@@ -230,7 +216,7 @@ static void ensure_bufs() {
     }
 }
 
-typedef pair<int, vector<int>> Found;  // cube, moves
+typedef pair<int, vector<int>> Found;
 
 static int forward_end(const State& s, int start, const vector<int>& moves) {
     int p = start;
@@ -244,7 +230,6 @@ static int forward_end(const State& s, int start, const vector<int>& moves) {
 struct PairHash { size_t operator()(const pair<int, int>& a) const { return (uint64_t)a.first * 1000003ULL ^ a.second; } };
 typedef unordered_set<pair<int, int>, PairHash> Banned;
 
-// Can a cube still pivot into empty cell e (from an empty cell or from a cube that is not yet placed)?
 static bool enterable(const State& s, int e) {
     for (int m = 0; m < 6; m++)
         for (const Opt& o : MOVES[m]) {
@@ -257,8 +242,7 @@ static bool enterable(const State& s, int e) {
     return false;
 }
 
-static vector<int> NEAR;  // offsets within Chebyshev distance 2
-// Would moving the cube at r to q seal off a nearby empty target cell that is enterable now?
+static vector<int> NEAR;
 static bool seals(State& s, int r, int q) {
     if (NEAR.empty())
         for (int dx = -2; dx <= 2; dx++)
@@ -283,7 +267,6 @@ static bool seals(State& s, int r, int q) {
 static bool SEAL_CHECK = false;
 static Banned SEALBAN;
 
-// Reverse BFS from all goals of each type; movers[c] says cube c may be moved.
 static bool find_move(const State& s, const vector<char>& movers, const vector<vector<int>>& goals_of_type,
                       Banned& banned, int max_nodes, Found& best) {
     ensure_bufs();
@@ -340,7 +323,6 @@ static bool find_move(const State& s, const vector<char>& movers, const vector<v
     return have;
 }
 
-// Forward BFS for the cube at start (lifted out); returns moves to the first cell with accept(cell).
 template <class F>
 static bool forward_bfs(const State& s, int start, F accept, int max_nodes, vector<int>& out) {
     ensure_bufs();
@@ -377,7 +359,6 @@ static double fitness_from(int correct, int ncmds) {
     return -(F - P.offset) / (1 - P.offset);
 }
 
-// ---------------------------------------------------------------- solver
 struct Params {
     int urgent = 3, max_repairs = 200, max_shakes = 300, max_nodes = 200000;
     double time_limit = 1e18;
@@ -385,7 +366,6 @@ struct Params {
     bool seal = true;
 };
 
-// Continue the greedy from the state reached by `prefix` (empty prefix = from the start).
 static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> prefix = {}) {
     State s = init_state();
     for (auto& cm : prefix)
@@ -394,7 +374,7 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
     mt19937_64 rng(prm.seed);
     auto t0 = chrono::steady_clock::now();
     unordered_set<uint64_t> seen;
-    unordered_map<int, int> doors;  // door cell -> pocket cell
+    unordered_map<int, int> doors;
     int repairs = 0, shakes = 0;
     pair<int, int> best = {s.correct, (int)cmds.size()};
     Banned banned;
@@ -445,7 +425,6 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
         if (!have) have = find_move(s, movable, goals, banned, prm.max_nodes, f);
         }
         SEAL_CHECK = false;
-        // repair: a correct cube moves into a walled-in cell of its type if it leaves an easier hole
         if (!have && repairs < prm.max_repairs) {
             vector<char> donem(P.n, 0);
             for (int c = 0; c < P.n; c++) donem[c] = done_cube(s, c) && !ap[c];
@@ -477,7 +456,6 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
                 b2.insert({g.first, land(s, start, g.second[0], start)});
             }
         }
-        // open a door: park a correct neighbour of an unreachable empty target
         if (!have && repairs < prm.max_repairs) {
             vector<int> all;
             for (auto& g : goals) all.insert(all.end(), g.begin(), g.end());
@@ -503,7 +481,6 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
                 if (have) break;
             }
         }
-        // shake: move a leftover cube to a random reachable non-target cell
         if (!have && shakes < prm.max_shakes) {
             vector<int> loose;
             for (int c = 0; c < P.n; c++)
@@ -511,7 +488,6 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
             shuffle(loose.begin(), loose.end(), rng);
             for (size_t i = 0; i < loose.size() && i < 20 && !have; i++) {
                 int c = loose[i], start = s.pos[c];
-                // collect reachable cells
                 vector<int> cells;
                 vector<int> dummy;
                 forward_bfs(s, start, [&](int q) { if (P.target_type[q] < 0) cells.push_back(q); return false; }, 5000, dummy);
@@ -547,7 +523,6 @@ static vector<pair<int, int>> solve(const Params& prm, vector<pair<int, int>> pr
     return cmds;
 }
 
-// ---------------------------------------------------------------- I/O
 static void load_problem(const char* path) {
     FILE* fp = fopen(path, "r");
     if (!fp) { perror(path); exit(1); }
@@ -593,9 +568,6 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (mode == "polish") {
-        // ./cubes polish <problem.txt> <in.txt> <out.txt> <iterations> <seed> [time_limit_s]
-        // Iterated local search: cut the best solution at a random point near its end, re-run the greedy
-        // from there with a fresh seed, keep the result if it scores better.
         vector<pair<int, int>> best;
         {
             FILE* fp = fopen(argv[3], "r");
@@ -615,7 +587,6 @@ int main(int argc, char** argv) {
         auto bs = score(best);
         for (int it = 0; it < iters; it++) {
             if (chrono::duration<double>(chrono::steady_clock::now() - t0).count() > tl) break;
-            // cut point: keep 50..99.9% of the moves, biased towards the end
             double u = uniform_real_distribution<double>(0, 1)(rng);
             int keep = (int)(best.size() * (1.0 - 0.5 * u * u * u));
             Params prm;

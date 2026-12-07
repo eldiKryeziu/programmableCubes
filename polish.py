@@ -1,9 +1,3 @@
-"""Iterated local search with the C++ solver: repeatedly cut the best solution at a random point near
-its end and re-run the greedy from there with a new seed; keep anything that scores better.
-Runs one chain per worker and saves the best into solutions/<problem>.npy (never overwrites a better one).
-
-python3 polish.py JWST --root "$CH" --minutes 10
-"""
 import argparse
 import os
 import tempfile

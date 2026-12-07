@@ -1,13 +1,3 @@
-"""Shorten a finished solution without losing any correct cubes.
-
-Passes (repeated until nothing improves):
-  1. drop commands that are illegal (they still count in L(x) but do nothing);
-  2. try to delete each run of consecutive moves of one cube, latest first;
-  3. re-plan each run as the shortest pivot path between the same two cells.
-A change is kept only if the final number of correct cubes does not drop.
-
-python3 shorten.py ISS --root "$CH" --inp solutions/ISS.npy --out solutions/ISS.npy
-"""
 import argparse
 import time
 
@@ -29,7 +19,6 @@ def legal_only(prob, start_pos, cmds):
 
 
 def runs(cmds):
-    """Split into maximal runs [(start, end)) of consecutive moves of the same cube."""
     out, i = [], 0
     while i < len(cmds):
         j = i
@@ -61,13 +50,11 @@ def shorten(prob, cmds, verbose=True, time_limit=None):
         improved = False
         rs = runs(cmds)
         snaps = snapshots(prob, cmds, rs)
-        # latest runs first: deleting them changes the least
         for idx in range(len(rs) - 1, -1, -1):
             a, b = rs[idx]
             if b > len(cmds):
                 continue
             c = cmds[a][0]
-            # option 1: delete the run; option 2: shortest path to the same end cell
             trial_runs = [[]]
             st = Ensemble(snaps[idx], prob.init_types)
             p_start = st.pos[c]

@@ -1,7 +1,3 @@
-"""Run the greedy solver with many random seeds in parallel and keep the best solution.
-
-python3 restarts.py ISS --root "$CH" --seeds 40 --out solutions/ISS.npy
-"""
 import argparse
 import os
 from multiprocessing import Pool
@@ -41,7 +37,7 @@ def main():
     a = ap.parse_args()
     prob = Problem(a.problem, a.root)
     best = None
-    if os.path.exists(a.out):  # never overwrite a better saved solution
+    if os.path.exists(a.out):
         x = np.load(a.out)
         cmds = [(int(x[2 * i]), int(x[2 * i + 1])) for i in range(int(np.where(x == -1)[0][0]) // 2)]
         e = prob.ensemble()

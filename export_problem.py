@@ -1,7 +1,3 @@
-"""Write a problem in the plain-text format read by cpp/cubes.cpp.
-
-python3 export_problem.py ISS --root "$CH" --out cpp/ISS.txt
-"""
 import argparse
 
 from cubesim import Problem
